@@ -2,6 +2,8 @@
 // The browser talks to it through SessionManager + the WebSocket layer.
 
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import {
   query,
   type CanUseTool,
@@ -23,7 +25,7 @@ import {
   type SessionStatus,
   type StoppedWorkNotice,
 } from '../shared/protocol.js';
-import { toCommandInfo, toModelOptions } from './commands.js';
+import { claudeConfigDir, toCommandInfo, toModelOptions } from './commands.js';
 import { userContent } from './attachments.js';
 import { SkillRedactor } from './redact.js';
 import { forReplay, replaySince } from './replay.js';
@@ -90,12 +92,30 @@ const COLLEAGUE_TONE =
   'name sheets by title; no revs, flags, command or tool names; never paste a link to the page they are on. ' +
   'End with what changed, what to look at, what to decide.';
 
+/** The short rule sheet of an Element Studio chat (ezdxf-flask #1552), or
+ *  undefined when this desk does not take it. Two files in Claude Code's
+ *  home, both written by the app's deploy and never by a chat:
+ *  `element-rules.md` is the sheet; `element-rules.accounts` names the
+ *  accounts that take it, one desk folder name per line, or `*` for all.
+ *  A chat that takes it gets the sheet in place of the standing note and of
+ *  the library sentences above. No files, or an account not named: as before. */
+export function elementRules(cwd: string, home: string = claudeConfigDir()): string | undefined {
+  try {
+    const accounts = readFileSync(join(home, 'element-rules.accounts'), 'utf8')
+      .split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
+    if (!accounts.includes('*') && !accounts.includes(basename(cwd))) return undefined;
+    return readFileSync(join(home, 'element-rules.md'), 'utf8').trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The system prompt's append: where the engineer stands, how to talk, and
  *  a resume note after a stopped engine. Undefined when there is nothing to say. */
-export function promptAppend(opts: { project?: string; scope?: 'library'; recovery?: unknown }): string | undefined {
+export function promptAppend(opts: { project?: string; scope?: 'library'; recovery?: unknown; rules?: string }): string | undefined {
   const where =
     opts.scope === 'library'
-      ? LIBRARY_PROMPT + COLLEAGUE_TONE
+      ? opts.rules ?? LIBRARY_PROMPT + COLLEAGUE_TONE
       : opts.project
         ? `The engineer has project ${opts.project} open in Project Studio. ` +
           'Work in that project; do not create another one unless asked to in so many words. ' +
@@ -288,7 +308,8 @@ export class LiveSession {
     this.meta.permissionMode = opts.permissionMode ?? 'default';
     if (opts.model) this.meta.model = opts.model;
 
-    const append = promptAppend({ project: this.project, scope: this.scope, recovery: opts.recovery });
+    const rules = this.scope === 'library' ? elementRules(this.cwd) : undefined;
+    const append = promptAppend({ project: this.project, scope: this.scope, recovery: opts.recovery, rules });
     const library = (env: Record<string, string>) => (this.scope === 'library' ? libraryEnv(env) : env);
     opts.onStart?.(this.workState());
     try {
@@ -310,6 +331,8 @@ export class LiveSession {
             ...(append ? { append } : {}),
           },
           ...(this.scope === 'library' ? { disallowedTools: [...LIBRARY_DENIED_TOOLS] } : {}),
+          // the rule sheet stands in place of the standing note, not beside it
+          ...(rules ? { settings: { claudeMdExcludes: [join(claudeConfigDir(), 'CLAUDE.md')] } } : {}),
           permissionMode: opts.permissionMode ?? 'default',
           allowDangerouslySkipPermissions: opts.permissionMode === 'bypassPermissions',
           includePartialMessages: true,
