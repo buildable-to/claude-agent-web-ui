@@ -330,7 +330,8 @@ export class LiveSession {
             // who was already looking at the page.
             ...(append ? { append } : {}),
           },
-          ...(this.scope === 'library' ? { disallowedTools: [...LIBRARY_DENIED_TOOLS] } : {}),
+          // a chat on the short rule sheet has no manuals to load: the sheet is all it works from
+          ...(this.scope === 'library' ? { disallowedTools: [...LIBRARY_DENIED_TOOLS, ...(rules ? ['Skill'] : [])] } : {}),
           // the rule sheet stands in place of the standing note, not beside it
           ...(rules ? { settings: { claudeMdExcludes: [join(claudeConfigDir(), 'CLAUDE.md')] } } : {}),
           permissionMode: opts.permissionMode ?? 'default',
