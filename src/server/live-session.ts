@@ -304,7 +304,8 @@ export class LiveSession {
     this.onRunStart = opts.onRunStart;
     this.onRun = opts.onRun;
     this.onModel = opts.onModel;
-    this.onlyCommands = opts.onlyCommands ?? null;
+    // a chat on the short rule sheet loads no manual, so its engine's list offers none
+    this.onlyCommands = this.scope === 'library' && elementRules(this.cwd) ? new Set<string>() : opts.onlyCommands ?? null;
     this.meta.permissionMode = opts.permissionMode ?? 'default';
     if (opts.model) this.meta.model = opts.model;
 
