@@ -16,6 +16,8 @@ type Props = {
   title?: string;
   blurb?: string;
   suggestions?: string[];
+  /** No manuals in this chat: the "Browse skills" pill is not offered. */
+  noSkills?: boolean;
 };
 
 const SNAP_PX = 64;
@@ -47,6 +49,7 @@ export function MessageList({
   title = 'What are we building?',
   blurb,
   suggestions = SUGGESTIONS,
+  noSkills = false,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -110,14 +113,16 @@ export function MessageList({
                     {s}
                   </button>
                 ))}
-                <button
-                  type="button"
-                  onClick={() => onSuggest('/')}
-                  className="pill border-accent/40 text-accent active:translate-y-px"
-                  title="Type / in the composer to see every skill"
-                >
-                  Browse skills <span className="font-mono">/</span>
-                </button>
+                {!noSkills && (
+                  <button
+                    type="button"
+                    onClick={() => onSuggest('/')}
+                    className="pill border-accent/40 text-accent active:translate-y-px"
+                    title="Type / in the composer to see every skill"
+                  >
+                    Browse skills <span className="font-mono">/</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

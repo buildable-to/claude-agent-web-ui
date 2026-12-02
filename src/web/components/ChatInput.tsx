@@ -271,7 +271,9 @@ export function ChatInput({
       ? 'The engine stopped. Send a message to start it again.'
       : busy
         ? 'Send a follow-up. It runs after the current step.'
-        : 'Ask for a change, a plan, or a diagnosis… or type / for skills';
+        : commandsLoading || commands.length > 0
+          ? 'Ask for a change, a plan, or a diagnosis… or type / for skills'
+          : 'Ask about this element, or say what to change';
 
   return (
     <div className="mx-auto w-full max-w-3xl px-5 pt-2 pb-3 max-sm:px-3">
@@ -495,19 +497,21 @@ export function ChatInput({
       <div className="mt-1.5 flex items-center justify-between gap-3 px-2">
         {/* on a phone the row wraps: Skills · Marks · bell, then the two pickers */}
         <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                onChange('/');
-                setDismissed(null);
-                ref.current?.focus();
-              }}
-              className="flex h-7 items-center gap-1 rounded-md px-2 text-[11.5px] font-medium text-ink-2 hover:bg-panel-2 hover:text-ink"
-              title="Browse skills"
-            >
-              <SlashSquare className="size-3.5" /> Skills
-              {commands.length > 0 && <span className="text-ink-3">{commands.length}</span>}
-            </button>
+            {(commandsLoading || commands.length > 0) && (
+              <button
+                type="button"
+                onClick={() => {
+                  onChange('/');
+                  setDismissed(null);
+                  ref.current?.focus();
+                }}
+                className="flex h-7 items-center gap-1 rounded-md px-2 text-[11.5px] font-medium text-ink-2 hover:bg-panel-2 hover:text-ink"
+                title="Browse skills"
+              >
+                <SlashSquare className="size-3.5" /> Skills
+                {commands.length > 0 && <span className="text-ink-3">{commands.length}</span>}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => fileInput.current?.click()}

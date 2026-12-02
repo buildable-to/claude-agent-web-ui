@@ -65,6 +65,13 @@ const LIBRARY_COPY = {
   ],
 };
 
+// …on the short rule sheet: what it does well today, said as the engineer would
+const LIBRARY_SHORT_COPY = {
+  ...LIBRARY_COPY,
+  blurb: 'Ask about the element on your screen, or tell me what to change. I work on it where it is.',
+  suggestions: ['How much steel is in this element?', 'Add stirrups every 200', 'Make the drawing for this element'],
+};
+
 export default function App() {
   const [config, setConfig] = useState<ServerConfig | null>(null);
   const [connection, setConnection] = useState<ConnectionState>(ws.state);
@@ -402,7 +409,8 @@ export default function App() {
             setDraft(text);
             setFocusKey((k) => k + 1);
           }}
-          {...(embed ? (page.scope === 'library' ? LIBRARY_COPY : EMBED_COPY) : {})}
+          {...(embed ? (page.scope === 'library' ? (config?.noSkills ? LIBRARY_SHORT_COPY : LIBRARY_COPY) : EMBED_COPY) : {})}
+          noSkills={config?.noSkills === true}
         />
         {dock.length > 0 && <AgentDock lanes={dock} />}
         <WorkLine

@@ -10,6 +10,7 @@ import { Copies } from './copies.js';
 import { createDrainController } from './drain.js';
 import { HOP, NOT_MINE, isHop, passHttp, passUpgrade } from './handoff.js';
 import { SessionManager } from './session-manager.js';
+import { elementRules } from './live-session.js';
 import { LoginError, sharedLogins } from './logins.js';
 import { ConnectError, sharedConnector } from './connect.js';
 import { buildTree } from './tree.js';
@@ -205,6 +206,7 @@ app.get(`${base}/api/config`, (_req, res) => {
     ...(account ? { account: { id: account.id, ...(account.email ? { email: account.email } : {}) } } : {}),
     ...(account?.project ? { project: account.project } : {}),
     ...(account?.scope ? { scope: account.scope } : {}),
+    ...(account?.scope === 'library' && elementRules(dir) ? { noSkills: true } : {}),
     ...(account?.viewOnly ? { viewOnly: true } : {}),
   };
   res.json(body);
@@ -212,7 +214,10 @@ app.get(`${base}/api/config`, (_req, res) => {
 
 app.get(`${base}/api/engine`, async (_req, res, next) => {
   try {
-    res.json(await ctxOf(res).manager.engineInfo());
+    const { dir, account, manager } = ctxOf(res);
+    const info = await manager.engineInfo();
+    // a chat on the short rule sheet loads no manual, so the composer offers none
+    res.json(account?.scope === 'library' && elementRules(dir) ? { ...info, commands: [] } : info);
   } catch (err) {
     next(err);
   }
