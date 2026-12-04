@@ -8,7 +8,9 @@ import {
   matchMentions,
   mentionItems,
   mentionLabel,
+  dropMention,
   mentionQuery,
+  mentionQueryIn,
   splitMentions,
   type Mentions,
 } from './mentions';
@@ -109,4 +111,50 @@ test('a Georgian mark comes back from its percent-encoded link', () => {
   assert.equal(hrefToken('mention:%E1%83%A1%E1%83%95.9', 'mention:'), 'სვ.9');
   assert.equal(hrefToken('mention:BR-1', 'mention:'), 'BR-1');
   assert.equal(hrefToken('mention:50%', 'mention:'), '50%');
+});
+
+test('a name of several words stays a query while it is still part of a name', () => {
+  const items = mentionItems({
+    project: null,
+    marks: [{ mark: 'C1', element: { id: 'e1', name: 'Corbel column', kind: 'column' }, count: 1, ids: ['o1'] }],
+    library: [
+      { id: 'a1', name: 'Roof beam 18 m', kind: 'roof_beam' },
+      { id: 'a2', name: 'Column C1', kind: 'column' },
+    ],
+  });
+  // one word: as before
+  assert.deepEqual(mentionQueryIn('like @roof', 10, items), { start: 5, query: 'roof' });
+  // the space no longer shuts it, and the second word narrows it
+  assert.deepEqual(mentionQueryIn('like @roof ', 11, items), { start: 5, query: 'roof ' });
+  assert.deepEqual(mentionQueryIn('like @roof beam 18', 18, items), { start: 5, query: 'roof beam 18' });
+  assert.deepEqual(matchMentions(items, 'roof beam 18').map((i) => i.insert), ['a1']);
+  // the pick replaces the whole phrase
+  const at = mentionQueryIn('like @roof beam, longer', 15, items)!;
+  assert.equal(insertMention('like @roof beam, longer', 15, at, 'a1').value, 'like @a1 , longer');
+  // words that are no part of a name: the sentence went on
+  assert.equal(mentionQueryIn('like @roof beam please', 22, items), null);
+  // a finished mention is left alone, whatever follows it
+  assert.equal(mentionQueryIn('@C1 is too long', 15, items), null);
+  assert.equal(mentionQueryIn('@C1 col', 7, items), null);
+  assert.equal(mentionQueryIn('@a2 column', 10, items), null);
+  // a spacing is still not a mention
+  assert.equal(mentionQueryIn('run 12@100 | @200 c', 19, items), null);
+});
+
+test('the cross on a chip takes that mention out of the sentence, and only that one', () => {
+  assert.equal(dropMention('one like @a1 , 500 longer', 'a1'), 'one like , 500 longer');
+  assert.equal(dropMention('@a1 and @C1 and @a1 again', 'a1'), 'and @C1 and again');
+  assert.equal(dropMention('nothing here @C1', 'a1'), 'nothing here @C1');
+  assert.equal(dropMention('links @200 stay', '200'), 'links @200 stay'); // a spacing is no mention
+});
+
+test('an element id that starts with a digit is a mention; a spacing is not', () => {
+  assert.deepEqual(splitMentions('like @663f5564 , longer'), ['like ', { mention: '663f5564' }, ' , longer']);
+  assert.deepEqual(splitMentions('@e970c377 and @0f97acfa'), [{ mention: 'e970c377' }, ' and ', { mention: '0f97acfa' }]);
+  assert.deepEqual(splitMentions('draft @12ab34cd56ef ok'), ['draft ', { mention: '12ab34cd56ef' }, ' ok']);
+  // spacings and plain numbers stay words
+  assert.deepEqual(splitMentions('12@100 | @200'), ['12@100 | @200']);
+  assert.deepEqual(splitMentions('@12345678'), ['@12345678']);
+  assert.deepEqual(splitMentions('@663f5564x'), ['@663f5564x']);
+  assert.equal(dropMention('one like @663f5564 , longer', '663f5564'), 'one like , longer');
 });

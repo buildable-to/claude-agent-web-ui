@@ -14,13 +14,14 @@ import {
   insertMention,
   matchMentions,
   mentionItems,
-  mentionQuery,
+  mentionQueryIn,
   type MentionItem,
   type Mentions,
 } from '@/lib/mentions';
 import { CommandPicker, matchCommands } from './CommandPicker';
 import { MentionPicker } from './MentionPicker';
-import { splitMentions } from '@/lib/mentions';
+import { dropMention, splitMentions } from '@/lib/mentions';
+import { ElementChip, pointedElements } from './ElementChip';
 import { SessionControls, type ControlsProps } from './SessionControls';
 
 type Props = {
@@ -120,7 +121,17 @@ export function ChatInput({
 
   // "@" at the caret opens the marks — when the studio gave us any
   const items = useMemo(() => mentionItems(mentions), [mentions]);
-  const at = items.length > 0 && !pickerOpen ? mentionQuery(value, caret) : null;
+  // The elements the sentence points at, by name. The field holds an element
+  // as its id ("@fdf17844": names have spaces, the door reads ids), which says
+  // nothing to a person until the message is sent and its pill shows the name.
+  const pointed = useMemo(
+    () =>
+      pointedElements(splitMentions(value), (token) =>
+        mentions.library.find((e) => e.id === token) ?? mentions.marks.find((x) => x.element.id === token)?.element,
+      ),
+    [value, mentions],
+  );
+  const at = items.length > 0 && !pickerOpen ? mentionQueryIn(value, caret, items) : null;
   const atOpen = at !== null && dismissed !== value;
   const atMatches = useMemo(() => (at === null ? [] : matchMentions(items, at.query)), [items, at]);
 
@@ -264,7 +275,7 @@ export function ChatInput({
 
   // one set of metrics for the textarea and its mirror
   const field = `py-[11px] ${stoppable ? 'pr-[5.25rem]' : 'pr-12'} pl-4 text-[13.5px] leading-relaxed`;
-  const hasMentions = /(^|\s)@[A-Za-z][^\s@]*/.test(value);
+  const hasMentions = /(^|\s)@[A-Za-z][^\s@]*/.test(value) || splitMentions(value).some((p) => typeof p !== 'string');
 
   const placeholder =
     status === 'closed'
@@ -418,7 +429,23 @@ export function ChatInput({
             sending. A textarea cannot colour a word, so a mirror behind it
             paints the same text with every "@mark" as a pill; the textarea's
             own text is transparent, its caret and selection are not. The two
-            share one set of metrics (see `field`) so the glyphs line up. */}
+            share one set of metrics (see `field`) so the glyphs line up.
+            The two sit in a box of their own: the composer also holds the
+            "Looking at" line and the attachments above the field, and a
+            mirror laid over the whole composer painted the text on top of
+            that line, a row above the caret. */}
+        {/* An element the sentence points at shows as a file does: a chip
+            with its name and kind, and a cross that takes it out again. The
+            field itself holds its id ("@fdf17844": names have spaces, the
+            door reads ids), which says nothing to a person. */}
+        {pointed.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5">
+            {pointed.map((p) => (
+              <ElementChip key={p.token} el={p} onRemove={() => onChange(dropMention(value, p.token))} />
+            ))}
+          </div>
+        )}
+        <div className="relative">
         {hasMentions && (
           <div ref={mirror} aria-hidden className={`composer-mirror ${field}`}>
             {splitMentions(value).map((part, i) =>
@@ -461,6 +488,7 @@ export function ChatInput({
           aria-expanded={pickerOpen}
           className={`relative block w-full resize-none bg-transparent outline-none placeholder:text-ink-3 disabled:opacity-60 ${field} ${hasMentions ? 'composer-clear' : 'text-ink'}`}
         />
+        </div>
         <div className="absolute right-[7px] bottom-[7px] flex items-center gap-1.5">
           {stoppable && (
             <button

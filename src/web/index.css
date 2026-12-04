@@ -702,5 +702,9 @@ select.pill {
 }
 .el-row-actions button.use { background: #f2f2f2; color: #0a0a0a; border: 1px solid #f2f2f2; font-weight: 600; }
 .el-row-actions button.use:hover { background: #fff; }
+/* Select: a quiet outlined button (Use is the white one: it answers the agent) */
+.el-row-actions button:not(.use) { border: 1px solid #3a3a3a; background: none; color: #e6e6e6; }
+.el-row-actions button:not(.use):hover { background: #1c1c1c; border-color: #a0a0a0; }
+.el-row-actions button.picked { display: inline-flex; align-items: center; gap: 4px; border-color: #a0a0a0; }
 .el-row-chosen { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 4px;
   color: #e6e6e6; font-size: 12px; font-weight: 500; }

@@ -80,6 +80,30 @@ export function mentionQuery(value: string, caret: number): { start: number; que
   return { start: before.length - query.length - 1, query };
 }
 
+/** The same, for a name of several words. Element names have spaces
+ *  ("Column C1", "Roof beam 18 m"), and the picker used to shut at the first
+ *  one, so a name could only be found by its first word. The words after
+ *  "@" stay a query while they are still part of some item's name. A mention
+ *  already finished ("@C1 is too long") is left alone: its first word is an
+ *  item, so the sentence has gone on. */
+export function mentionQueryIn(
+  value: string,
+  caret: number,
+  items: MentionItem[],
+): { start: number; query: string } | null {
+  const plain = mentionQuery(value, caret);
+  if (plain) return plain;
+  const before = value.slice(0, Math.max(0, Math.min(caret, value.length)));
+  const m = /(?:^|\s)@([A-Za-z][^@\n]{0,48})$/.exec(before);
+  const query = m?.[1];
+  if (!query || !/\s/.test(query)) return null;
+  const first = (query.split(/\s+/)[0] ?? '').toLowerCase();
+  if (items.some((i) => i.insert.toLowerCase() === first)) return null;
+  const q = query.trim().toLowerCase();
+  if (!q || !items.some((i) => i.label.toLowerCase().includes(q))) return null;
+  return { start: before.length - query.length - 1, query };
+}
+
 /** Replace the "@word" at the caret with "@<insert> " and say where the caret lands. */
 export function insertMention(
   value: string,
@@ -95,7 +119,10 @@ export function insertMention(
 
 // A mark always starts with a letter (B1, FB1, C10). So "@150" is not a
 // mention — it is a spacing, the way a stirrup run reads "12@100 | @200".
-const TOKEN = /@([A-Za-z][A-Za-z0-9_.-]*)/g;
+// An ELEMENT is named by its id, eight or twelve hex digits, and six in ten
+// of those start with a digit ("663f5564"): such an id is a mention too, as
+// long as it holds a letter, which no spacing does.
+const TOKEN = /@([A-Za-z][A-Za-z0-9_.-]*|(?=[0-9]*[a-f])[0-9][0-9a-f]{7}(?:[0-9a-f]{4})?(?![A-Za-z0-9_.-]))/g;
 
 /** A sentence split into words and mentions, for the engineer's bubble. */
 export function splitMentions(text: string): Array<string | { mention: string }> {
@@ -108,6 +135,23 @@ export function splitMentions(text: string): Array<string | { mention: string }>
     last = i + m[0].length;
   }
   if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+/** The sentence without one mention: every "@token" of it, and the space
+ *  that came with it. For the cross on an element's chip in the composer. */
+export function dropMention(text: string, token: string): string {
+  let out = '';
+  let skipSpace = false;
+  for (const part of splitMentions(text)) {
+    if (typeof part !== 'string') {
+      if (part.mention === token) skipSpace = true;
+      else out += `@${part.mention}`;
+      continue;
+    }
+    out += skipSpace ? part.replace(/^ /, '') : part;
+    skipSpace = false;
+  }
   return out;
 }
 
