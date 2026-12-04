@@ -6,7 +6,7 @@
 import { Box, Check } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { parentOrigin, tellParent } from '@/lib/page';
-import { isUsed, knowElement, onAnswers, chooseElement } from '@/lib/sendBus';
+import { isUsed, knowElement, onAnswers, chooseElement, isSelected, onDraft, toggleSelected } from '@/lib/sendBus';
 
 // the link's words as plain text — an emphasis or code inside a name is
 // still its words
@@ -18,7 +18,16 @@ function text(node: React.ReactNode): string {
   return '';
 }
 
-export function ElementCard({ id, name, children }: { id: string; name?: string; children?: React.ReactNode }) {
+// A card the agent SHOWS (a browse of the library: "show me the columns…")
+// asks nothing, so it has no Use. Its link's title starts with this word; a
+// chat that does not know it shows the old card, Use and all.
+const SHOWN = 'show: ';
+
+export function ElementCard({ id, name: rawName, children }: { id: string; name?: string; children?: React.ReactNode }) {
+  const shown = !!rawName && rawName.startsWith(SHOWN);
+  const name = shown ? rawName!.slice(SHOWN.length) : rawName;
+  const [selected, setSelected] = useState(isSelected(id));
+  useEffect(() => onDraft(() => setSelected(isSelected(id))), [id]);
   const [first, ...rest] = (text(children) || id).split(' · ');
   const title = first ?? id;
   const facts = rest.join(' · ');
@@ -34,7 +43,7 @@ export function ElementCard({ id, name, children }: { id: string; name?: string;
     else if (origin) window.open(`${origin}/element-v4/saved/${encodeURIComponent(id)}/drawings`, '_blank');
   };
   return (
-    <span className={`el-row ${used ? 'is-use' : ''}`}>
+    <span className={`el-row ${used || (shown && selected) ? 'is-use' : ''}`}>
       <button type="button" className="el-row-main" onClick={open} title={`${name || title} — open its drawings`}>
         <span className="el-row-pic">{thumb ? <img src={thumb} alt="" loading="lazy" /> : <Box className="size-4" />}</span>
         <span className="el-row-words">
@@ -42,7 +51,21 @@ export function ElementCard({ id, name, children }: { id: string; name?: string;
           {facts && <span className="el-row-facts">{facts}</span>}
         </span>
       </button>
-      {used ? (
+      {shown ? (
+        // selecting puts the element into the message being written, as an
+        // "@" pick does; pressing again takes it out
+        <span className="el-row-actions">
+          <button
+            type="button"
+            className={selected ? 'picked' : undefined}
+            aria-pressed={selected}
+            onClick={() => toggleSelected(id)}
+            title={selected ? 'In your message: press to take it out' : 'Put it in your message, then say what to do with it'}
+          >
+            {selected ? <><Check className="size-3.5" /> Selected</> : 'Select'}
+          </button>
+        </span>
+      ) : used ? (
         <span className="el-row-chosen"><Check className="size-3.5" /> Using</span>
       ) : (
         <span className="el-row-actions">

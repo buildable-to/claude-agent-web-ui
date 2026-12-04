@@ -119,7 +119,10 @@ export function insertMention(
 
 // A mark always starts with a letter (B1, FB1, C10). So "@150" is not a
 // mention — it is a spacing, the way a stirrup run reads "12@100 | @200".
-const TOKEN = /@([A-Za-z][A-Za-z0-9_.-]*)/g;
+// An ELEMENT is named by its id, eight or twelve hex digits, and six in ten
+// of those start with a digit ("663f5564"): such an id is a mention too, as
+// long as it holds a letter, which no spacing does.
+const TOKEN = /@([A-Za-z][A-Za-z0-9_.-]*|(?=[0-9]*[a-f])[0-9][0-9a-f]{7}(?:[0-9a-f]{4})?(?![A-Za-z0-9_.-]))/g;
 
 /** A sentence split into words and mentions, for the engineer's bubble. */
 export function splitMentions(text: string): Array<string | { mention: string }> {

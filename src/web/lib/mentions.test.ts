@@ -147,3 +147,14 @@ test('the cross on a chip takes that mention out of the sentence, and only that 
   assert.equal(dropMention('nothing here @C1', 'a1'), 'nothing here @C1');
   assert.equal(dropMention('links @200 stay', '200'), 'links @200 stay'); // a spacing is no mention
 });
+
+test('an element id that starts with a digit is a mention; a spacing is not', () => {
+  assert.deepEqual(splitMentions('like @663f5564 , longer'), ['like ', { mention: '663f5564' }, ' , longer']);
+  assert.deepEqual(splitMentions('@e970c377 and @0f97acfa'), [{ mention: 'e970c377' }, ' and ', { mention: '0f97acfa' }]);
+  assert.deepEqual(splitMentions('draft @12ab34cd56ef ok'), ['draft ', { mention: '12ab34cd56ef' }, ' ok']);
+  // spacings and plain numbers stay words
+  assert.deepEqual(splitMentions('12@100 | @200'), ['12@100 | @200']);
+  assert.deepEqual(splitMentions('@12345678'), ['@12345678']);
+  assert.deepEqual(splitMentions('@663f5564x'), ['@663f5564x']);
+  assert.equal(dropMention('one like @663f5564 , longer', '663f5564'), 'one like , longer');
+});
