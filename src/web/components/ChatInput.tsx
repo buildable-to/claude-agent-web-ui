@@ -1,6 +1,6 @@
 import { page } from '@/lib/page';
 import { BellMenu } from './BellMenu';
-import { ArrowUp, AtSign, Bell, BellOff, Eye, EyeOff, FileText, Loader2, Paperclip, SlashSquare, Square, X } from 'lucide-react';
+import { ArrowUp, AtSign, Bell, BellOff, Box, Eye, EyeOff, FileText, Loader2, Paperclip, SlashSquare, Square, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import type { Attachment, CommandInfo, SessionStatus } from '@shared/protocol';
 import { api } from '@/lib/api';
@@ -20,7 +20,7 @@ import {
 } from '@/lib/mentions';
 import { CommandPicker, matchCommands } from './CommandPicker';
 import { MentionPicker } from './MentionPicker';
-import { mentionLabel, splitMentions } from '@/lib/mentions';
+import { dropMention, mentionLabel, splitMentions } from '@/lib/mentions';
 import { SessionControls, type ControlsProps } from './SessionControls';
 
 type Props = {
@@ -125,12 +125,16 @@ export function ChatInput({
   // nothing to a person until the message is sent and its pill shows the name.
   const pointed = useMemo(() => {
     const seen = new Set<string>();
-    const out: Array<{ token: string; label: string; title: string }> = [];
+    const out: Array<{ token: string; label: string; title: string; kind: string }> = [];
     for (const part of splitMentions(value)) {
       if (typeof part === 'string' || seen.has(part.mention)) continue;
       seen.add(part.mention);
       const face = mentionLabel(part.mention, mentions);
-      if (face.label !== part.mention) out.push({ token: part.mention, label: face.label, title: face.title });
+      if (face.label === part.mention) continue;
+      const el =
+        mentions.library.find((e) => e.id === part.mention) ??
+        mentions.marks.find((x) => x.element.id === part.mention)?.element;
+      out.push({ token: part.mention, label: face.label, title: face.title, kind: el?.kind ?? '' });
     }
     return out;
   }, [value, mentions]);
@@ -437,17 +441,35 @@ export function ChatInput({
             "Looking at" line and the attachments above the field, and a
             mirror laid over the whole composer painted the text on top of
             that line, a row above the caret. */}
+        {/* An element the sentence points at shows as a file does: a chip
+            with its name and kind, and a cross that takes it out again. The
+            field itself holds its id ("@fdf17844": names have spaces, the
+            door reads ids), which says nothing to a person. */}
         {pointed.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2">
+          <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5">
             {pointed.map((p) => (
-              <span
-                key={p.token}
-                title={`@${p.token} · ${p.title}`}
-                className="flex max-w-full items-center gap-1.5 rounded-full bg-panel-2 py-0.5 pr-2 pl-2 text-[12px] font-medium text-ink-2"
-              >
-                <AtSign className="size-3 shrink-0 text-ink-3" />
-                <span className="shrink-0 text-ink-3">{p.token}</span>
-                <span className="min-w-0 truncate text-ink">{p.label}</span>
+              <span key={p.token} className="relative">
+                <span
+                  title={`${p.label} · ${p.title}`}
+                  className="flex h-14 max-w-56 items-center gap-2 rounded-lg border border-line-2 bg-panel-2 pr-3 pl-2.5"
+                >
+                  <Box className="size-4 shrink-0 text-ink-3" />
+                  <span className="min-w-0">
+                    <span className="block truncate text-[12px] font-medium text-ink">{p.label}</span>
+                    <span className="block truncate text-[11px] text-ink-3">
+                      {p.kind || 'element'} · @{p.token}
+                    </span>
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onChange(dropMention(value, p.token))}
+                  title="Leave this element out"
+                  aria-label={`Leave ${p.label} out`}
+                  className="absolute -top-1.5 -right-1.5 rounded-full border border-line-2 bg-panel-3 p-0.5 text-ink-2 hover:text-ink"
+                >
+                  <X className="size-3" />
+                </button>
               </span>
             ))}
           </div>
