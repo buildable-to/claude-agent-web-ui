@@ -24,7 +24,7 @@ import { useEngineInfo } from './state/useEngineInfo';
 import { useSession } from './state/useSession';
 import { useSessions } from './state/useSessions';
 import { withAttachments } from './lib/attachments';
-import { setSender, chooseElement } from './lib/sendBus';
+import { setSender, chooseElement, setDraftEditor, tellDraft } from './lib/sendBus';
 
 ws.connect();
 
@@ -353,6 +353,17 @@ export default function App() {
       return !o;
     });
   }, []);
+
+  // a card in the conversation can put its element into the sentence (and
+  // show that it is in): the box says what it holds, and takes an edit
+  useEffect(() => {
+    setDraftEditor((change) => {
+      setDraft(change);
+      setFocusKey((k) => k + 1);
+    });
+    return () => setDraftEditor(null);
+  }, []);
+  useEffect(() => tellDraft(draft), [draft]);
 
   const insertText = useCallback((text: string) => {
     setDraft((d) => (d && !d.endsWith(' ') ? `${d} ${text}` : `${d}${text}`));
