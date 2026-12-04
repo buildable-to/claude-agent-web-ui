@@ -8,6 +8,7 @@ import {
   matchMentions,
   mentionItems,
   mentionLabel,
+  dropMention,
   mentionQuery,
   mentionQueryIn,
   splitMentions,
@@ -138,4 +139,11 @@ test('a name of several words stays a query while it is still part of a name', (
   assert.equal(mentionQueryIn('@a2 column', 10, items), null);
   // a spacing is still not a mention
   assert.equal(mentionQueryIn('run 12@100 | @200 c', 19, items), null);
+});
+
+test('the cross on a chip takes that mention out of the sentence, and only that one', () => {
+  assert.equal(dropMention('one like @a1 , 500 longer', 'a1'), 'one like , 500 longer');
+  assert.equal(dropMention('@a1 and @C1 and @a1 again', 'a1'), 'and @C1 and again');
+  assert.equal(dropMention('nothing here @C1', 'a1'), 'nothing here @C1');
+  assert.equal(dropMention('links @200 stay', '200'), 'links @200 stay'); // a spacing is no mention
 });

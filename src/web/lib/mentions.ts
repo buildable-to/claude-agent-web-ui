@@ -135,6 +135,23 @@ export function splitMentions(text: string): Array<string | { mention: string }>
   return out;
 }
 
+/** The sentence without one mention: every "@token" of it, and the space
+ *  that came with it. For the cross on an element's chip in the composer. */
+export function dropMention(text: string, token: string): string {
+  let out = '';
+  let skipSpace = false;
+  for (const part of splitMentions(text)) {
+    if (typeof part !== 'string') {
+      if (part.mention === token) skipSpace = true;
+      else out += `@${part.mention}`;
+      continue;
+    }
+    out += skipSpace ? part.replace(/^ /, '') : part;
+    skipSpace = false;
+  }
+  return out;
+}
+
 /** A pill's token as written, from the link the markdown carries it in. The
  *  renderer percent-encodes a link target, so a Georgian mark (სვ.9) arrives
  *  as %E1%83%A1…; a malformed escape is left as it came. */
