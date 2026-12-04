@@ -420,7 +420,12 @@ export function ChatInput({
             sending. A textarea cannot colour a word, so a mirror behind it
             paints the same text with every "@mark" as a pill; the textarea's
             own text is transparent, its caret and selection are not. The two
-            share one set of metrics (see `field`) so the glyphs line up. */}
+            share one set of metrics (see `field`) so the glyphs line up.
+            The two sit in a box of their own: the composer also holds the
+            "Looking at" line and the attachments above the field, and a
+            mirror laid over the whole composer painted the text on top of
+            that line, a row above the caret. */}
+        <div className="relative">
         {hasMentions && (
           <div ref={mirror} aria-hidden className={`composer-mirror ${field}`}>
             {splitMentions(value).map((part, i) =>
@@ -463,6 +468,7 @@ export function ChatInput({
           aria-expanded={pickerOpen}
           className={`relative block w-full resize-none bg-transparent outline-none placeholder:text-ink-3 disabled:opacity-60 ${field} ${hasMentions ? 'composer-clear' : 'text-ink'}`}
         />
+        </div>
         <div className="absolute right-[7px] bottom-[7px] flex items-center gap-1.5">
           {stoppable && (
             <button
