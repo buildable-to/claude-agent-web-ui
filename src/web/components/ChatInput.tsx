@@ -14,7 +14,7 @@ import {
   insertMention,
   matchMentions,
   mentionItems,
-  mentionQuery,
+  mentionQueryIn,
   type MentionItem,
   type Mentions,
 } from '@/lib/mentions';
@@ -134,7 +134,7 @@ export function ChatInput({
     }
     return out;
   }, [value, mentions]);
-  const at = items.length > 0 && !pickerOpen ? mentionQuery(value, caret) : null;
+  const at = items.length > 0 && !pickerOpen ? mentionQueryIn(value, caret, items) : null;
   const atOpen = at !== null && dismissed !== value;
   const atMatches = useMemo(() => (at === null ? [] : matchMentions(items, at.query)), [items, at]);
 

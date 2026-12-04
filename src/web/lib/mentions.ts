@@ -80,6 +80,30 @@ export function mentionQuery(value: string, caret: number): { start: number; que
   return { start: before.length - query.length - 1, query };
 }
 
+/** The same, for a name of several words. Element names have spaces
+ *  ("Column C1", "Roof beam 18 m"), and the picker used to shut at the first
+ *  one, so a name could only be found by its first word. The words after
+ *  "@" stay a query while they are still part of some item's name. A mention
+ *  already finished ("@C1 is too long") is left alone: its first word is an
+ *  item, so the sentence has gone on. */
+export function mentionQueryIn(
+  value: string,
+  caret: number,
+  items: MentionItem[],
+): { start: number; query: string } | null {
+  const plain = mentionQuery(value, caret);
+  if (plain) return plain;
+  const before = value.slice(0, Math.max(0, Math.min(caret, value.length)));
+  const m = /(?:^|\s)@([A-Za-z][^@\n]{0,48})$/.exec(before);
+  const query = m?.[1];
+  if (!query || !/\s/.test(query)) return null;
+  const first = (query.split(/\s+/)[0] ?? '').toLowerCase();
+  if (items.some((i) => i.insert.toLowerCase() === first)) return null;
+  const q = query.trim().toLowerCase();
+  if (!q || !items.some((i) => i.label.toLowerCase().includes(q))) return null;
+  return { start: before.length - query.length - 1, query };
+}
+
 /** Replace the "@word" at the caret with "@<insert> " and say where the caret lands. */
 export function insertMention(
   value: string,
