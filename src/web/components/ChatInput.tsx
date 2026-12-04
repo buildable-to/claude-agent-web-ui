@@ -20,7 +20,7 @@ import {
 } from '@/lib/mentions';
 import { CommandPicker, matchCommands } from './CommandPicker';
 import { MentionPicker } from './MentionPicker';
-import { splitMentions } from '@/lib/mentions';
+import { mentionLabel, splitMentions } from '@/lib/mentions';
 import { SessionControls, type ControlsProps } from './SessionControls';
 
 type Props = {
@@ -120,6 +120,20 @@ export function ChatInput({
 
   // "@" at the caret opens the marks — when the studio gave us any
   const items = useMemo(() => mentionItems(mentions), [mentions]);
+  // The elements the sentence points at, by name. The field holds an element
+  // as its id ("@fdf17844": names have spaces, the door reads ids), which says
+  // nothing to a person until the message is sent and its pill shows the name.
+  const pointed = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Array<{ token: string; label: string; title: string }> = [];
+    for (const part of splitMentions(value)) {
+      if (typeof part === 'string' || seen.has(part.mention)) continue;
+      seen.add(part.mention);
+      const face = mentionLabel(part.mention, mentions);
+      if (face.label !== part.mention) out.push({ token: part.mention, label: face.label, title: face.title });
+    }
+    return out;
+  }, [value, mentions]);
   const at = items.length > 0 && !pickerOpen ? mentionQuery(value, caret) : null;
   const atOpen = at !== null && dismissed !== value;
   const atMatches = useMemo(() => (at === null ? [] : matchMentions(items, at.query)), [items, at]);
@@ -425,6 +439,21 @@ export function ChatInput({
             "Looking at" line and the attachments above the field, and a
             mirror laid over the whole composer painted the text on top of
             that line, a row above the caret. */}
+        {pointed.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2">
+            {pointed.map((p) => (
+              <span
+                key={p.token}
+                title={`@${p.token} · ${p.title}`}
+                className="flex max-w-full items-center gap-1.5 rounded-full bg-panel-2 py-0.5 pr-2 pl-2 text-[12px] font-medium text-ink-2"
+              >
+                <AtSign className="size-3 shrink-0 text-ink-3" />
+                <span className="shrink-0 text-ink-3">{p.token}</span>
+                <span className="min-w-0 truncate text-ink">{p.label}</span>
+              </span>
+            ))}
+          </div>
+        )}
         <div className="relative">
         {hasMentions && (
           <div ref={mirror} aria-hidden className={`composer-mirror ${field}`}>
