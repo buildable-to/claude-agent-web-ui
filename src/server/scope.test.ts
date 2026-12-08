@@ -12,7 +12,7 @@ import { WebSocket } from 'ws';
 import type { Options, Query, getSessionInfo, query } from '@anthropic-ai/claude-agent-sdk';
 import type { ServerMessage } from '../shared/protocol.js';
 import { Accounts, AuthError, signToken, type Account } from './accounts.js';
-import { LIBRARY_DENIED_TOOLS, LIBRARY_PROMPT, promptAppend } from './live-session.js';
+import { LIBRARY_DENIED_TOOLS, LIBRARY_PROMPT, elementRules, promptAppend } from './live-session.js';
 import { LIBRARY_TAG, SessionManager } from './session-manager.js';
 import { attachWebSocket } from './ws.js';
 
@@ -206,4 +206,23 @@ test("an element's page lists that element's library chats alone, and a chat mov
   assert.notEqual(manager.setSubject('p', 'e119082a'), null);
   assert.notEqual(manager.setSubject('a', '../etc'), null);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, '.agent-subjects.json'), 'utf8')), { a: '37d802ad', b: 'e119082a' });
+});
+
+test('an Element Studio chat takes the short rule sheet only when its account is named', async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const home = mkdtempSync(join(tmpdir(), 'rules-'));
+  assert.equal(elementRules('/desks/acc1', home), undefined, 'no files: as before');
+  writeFileSync(join(home, 'element-rules.md'), 'You work on ONE element.\n');
+  assert.equal(elementRules('/desks/acc1', home), undefined, 'a sheet nobody is named for');
+  writeFileSync(join(home, 'element-rules.accounts'), '# who takes it\nacc1\n');
+  assert.equal(elementRules('/desks/acc1', home), 'You work on ONE element.');
+  assert.equal(elementRules('/desks/acc2', home), undefined);
+  writeFileSync(join(home, 'element-rules.accounts'), '*\n');
+  assert.equal(elementRules('/desks/acc2', home), 'You work on ONE element.');
+  // the sheet replaces the library sentences; a project chat never sees it
+  assert.equal(promptAppend({ scope: 'library', rules: 'R' }), 'R');
+  assert.match(promptAppend({ scope: 'library', rules: 'R', recovery: {} }) ?? '', /^R\nThe previous engine stopped/);
+  assert.doesNotMatch(promptAppend({ project: 'p1', rules: 'R' }) ?? '', /^R/);
 });

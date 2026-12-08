@@ -24,7 +24,7 @@ import { useEngineInfo } from './state/useEngineInfo';
 import { useSession } from './state/useSession';
 import { useSessions } from './state/useSessions';
 import { withAttachments } from './lib/attachments';
-import { setSender, chooseElement } from './lib/sendBus';
+import { setSender, chooseElement, setDraftEditor, tellDraft } from './lib/sendBus';
 
 ws.connect();
 
@@ -63,6 +63,13 @@ const LIBRARY_COPY = {
     'Reinforce this element to Eurocode 2',
     'Tidy this element’s drawing',
   ],
+};
+
+// …on the short rule sheet: what it does well today, said as the engineer would
+const LIBRARY_SHORT_COPY = {
+  ...LIBRARY_COPY,
+  blurb: 'Ask about the element on your screen, or tell me what to change. I work on it where it is.',
+  suggestions: ['How much steel is in this element?', 'Add stirrups every 200', 'Make the drawing for this element'],
 };
 
 export default function App() {
@@ -347,6 +354,17 @@ export default function App() {
     });
   }, []);
 
+  // a card in the conversation can put its element into the sentence (and
+  // show that it is in): the box says what it holds, and takes an edit
+  useEffect(() => {
+    setDraftEditor((change) => {
+      setDraft(change);
+      setFocusKey((k) => k + 1);
+    });
+    return () => setDraftEditor(null);
+  }, []);
+  useEffect(() => tellDraft(draft), [draft]);
+
   const insertText = useCallback((text: string) => {
     setDraft((d) => (d && !d.endsWith(' ') ? `${d} ${text}` : `${d}${text}`));
     setFocusKey((k) => k + 1);
@@ -402,7 +420,8 @@ export default function App() {
             setDraft(text);
             setFocusKey((k) => k + 1);
           }}
-          {...(embed ? (page.scope === 'library' ? LIBRARY_COPY : EMBED_COPY) : {})}
+          {...(embed ? (page.scope === 'library' ? (config?.noSkills ? LIBRARY_SHORT_COPY : LIBRARY_COPY) : EMBED_COPY) : {})}
+          noSkills={config?.noSkills === true}
         />
         {dock.length > 0 && <AgentDock lanes={dock} />}
         <WorkLine

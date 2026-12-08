@@ -8,6 +8,7 @@ import { showLine, useViewing } from '@/lib/viewingLive';
 import { HIDDEN_TOOLS, NO_RESPONSE, type Block, type ToolBlock, type ToolImage, type Turn } from '@/lib/transcript';
 import Markdown from './Markdown';
 import { Mention } from './Mention';
+import { ElementChip, pointedElements } from './ElementChip';
 import { FanOut } from './AgentBoard';
 import { isFanOut } from '@/lib/agents';
 import { Steps } from './Steps';
@@ -93,6 +94,9 @@ export const TurnView = memo(function TurnView({ turn, onRetry }: TurnProps) {
     const { viewing, text: said } = splitViewing(turn.text);
     const { text, files } = splitAttachments(said);
     const others = files.filter((f) => !isPicturePath(f));
+    const pointed = pointedElements(splitMentions(text), (token) =>
+      mentions.library.find((e) => e.id === token) ?? mentions.marks.find((x) => x.element.id === token)?.element,
+    );
     return (
       <div className="rise flex flex-col items-end pl-10">
         {viewing && (
@@ -109,6 +113,14 @@ export const TurnView = memo(function TurnView({ turn, onRetry }: TurnProps) {
         <div className="max-w-[min(34rem,78%)] max-sm:max-w-[88%] rounded-[18px] rounded-br-[5px] border border-line-2 bg-bubble px-3.5 py-2 text-[13.5px] leading-[1.5] whitespace-pre-wrap break-words text-white shadow-[0_1px_2px_rgba(0,0,0,.25)]">
           {splitMentions(text).map((part, i) =>
             typeof part === 'string' ? part : <Mention key={i} token={part.mention} light />,
+          )}
+          {/* the elements the sentence points at, as a file is shown: picture, name, kind; a click opens it */}
+          {pointed.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {pointed.map((p) => (
+                <ElementChip key={p.token} el={p} sent />
+              ))}
+            </div>
           )}
           {turn.images.length > 0 && <SentPictures images={turn.images} below={!!text} />}
           {others.length > 0 && (

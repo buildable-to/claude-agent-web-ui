@@ -217,6 +217,9 @@ export type ServerConfig = {
   project?: string;
   /** The token opened the element library (Element Studio), not a project. */
   scope?: 'library';
+  /** This account's Element Studio chats work from the short rule sheet: no
+   *  manuals are loaded, so none is offered (no Skills menu, no "/"). */
+  noSkills?: boolean;
   /** An admin reading this account's chats: no composer, nothing sent. */
   viewOnly?: boolean;
 };
