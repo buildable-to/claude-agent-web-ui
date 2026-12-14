@@ -284,7 +284,7 @@ export function ChatInput({
         ? 'Send a follow-up. It runs after the current step.'
         : commandsLoading || commands.length > 0
           ? 'Ask for a change, a plan, or a diagnosis… or type / for skills'
-          : 'Ask about this element, or say what to change';
+          : 'Ask about what is on your screen, or say what to change';
 
   return (
     <div className="mx-auto w-full max-w-3xl px-5 pt-2 pb-3 max-sm:px-3">

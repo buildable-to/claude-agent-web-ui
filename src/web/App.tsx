@@ -65,11 +65,13 @@ const LIBRARY_COPY = {
   ],
 };
 
-// …on the short rule sheet: what it does well today, said as the engineer would
+// …on the short rule sheet: one wording for an element and for a building in
+// the Studio, so it names neither: it speaks about what is on the screen
 const LIBRARY_SHORT_COPY = {
-  ...LIBRARY_COPY,
-  blurb: 'Ask about the element on your screen, or tell me what to change. I work on it where it is.',
-  suggestions: ['How much steel is in this element?', 'Add stirrups every 200', 'Make the drawing for this element'],
+  kicker: 'Buildable',
+  title: 'What should I do?',
+  blurb: 'Ask about what is on your screen, or tell me what to change. I work on it where it is.',
+  suggestions: ['What is on my screen?', 'How much steel is in it?', 'Make its drawing'],
 };
 
 export default function App() {
