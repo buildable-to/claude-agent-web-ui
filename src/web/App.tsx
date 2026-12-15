@@ -184,7 +184,8 @@ export default function App() {
   const subjected = useRef(new Set<string>());
   useEffect(() => {
     const id = openConversation;
-    if (!page.subject || !id || subjected.current.has(id)) return;
+    // a reader (view only) tags nothing: the server would refuse it anyway
+    if (!config || config.viewOnly || !page.subject || !id || subjected.current.has(id)) return;
     const row = sessions.find((x) => x.sessionId === id);
     if (row && row.subject === page.subject) {
       subjected.current.add(id);
@@ -193,7 +194,7 @@ export default function App() {
     if (!row && !state.sessionId) return;            // not started yet: no id to tag
     subjected.current.add(id);
     void api.setSubject(id, page.subject).then(() => refresh()).catch(() => subjected.current.delete(id));
-  }, [openConversation, sessions, state.sessionId, refresh]);
+  }, [openConversation, sessions, state.sessionId, refresh, config]);
   useEffect(() => {
     if (!embed) return;
     tellParent({ type: 'conversation', id: openConversation });

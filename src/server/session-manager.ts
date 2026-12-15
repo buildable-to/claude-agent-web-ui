@@ -57,14 +57,19 @@ export const LIBRARY_TAG = '@library';
 
 /** Where a page stands: the element library, a project, or neither (the
  *  standalone page). Decided by the token, never by what the page says. */
-export type Scope = { library?: boolean; project?: string };
+export type Scope = { library?: boolean; project?: string; subject?: string };
+
+/** What a library page is told of a conversation it may not open. A view
+ *  bound to one subject is told this for every other conversation too, so a
+ *  conversation of another subject reads exactly like one that does not exist. */
+const NOT_OF_THE_LIBRARY = 'That conversation is about a project; it cannot be opened from the element library. Start a new one here.';
 
 /** Why a conversation tagged `tag` may not be opened where the page stands,
  *  or null when it may. A library page opens only library conversations; a
  *  project page never opens one; the standalone page opens any. */
 export function scopeRefusal(tag: string | undefined, where: Scope): string | null {
   if (where.library) {
-    return tag === LIBRARY_TAG ? null : 'That conversation is about a project; it cannot be opened from the element library. Start a new one here.';
+    return tag === LIBRARY_TAG ? null : NOT_OF_THE_LIBRARY;
   }
   if (where.project && tag === LIBRARY_TAG) {
     return 'That conversation is about the element library; open it from Element Studio.';
@@ -169,6 +174,11 @@ export class SessionManager {
 
   /** Why this conversation may not be opened where the page stands, or null. */
   refusal(sessionId: string, where: Scope): string | null {
+    // a page bound to one subject (an admin reading one building's chats)
+    // reaches that subject's conversations and nothing else
+    if (where.subject !== undefined && (!Object.hasOwn(this.subjects, sessionId) || this.subjects[sessionId] !== where.subject)) {
+      return NOT_OF_THE_LIBRARY;
+    }
     return scopeRefusal(this.projects[sessionId], where);
   }
 
