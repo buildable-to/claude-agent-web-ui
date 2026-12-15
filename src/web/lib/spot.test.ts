@@ -89,3 +89,15 @@ test('the page hears it when an answer turns out to be its own alone', () => {
   assert.equal(one.tell?.together, true);
   assert.equal(follow(one.spot, [...first, said('b', 'Two.')], 'idle').tell?.together, false);
 });
+
+test('sent while the agent is on something else it waits, and a question of then is not its own', () => {
+  const look = (spot: Spot, turns: Turn[], status: string) => follow(spot, turns, status);
+  const open: Turn = { kind: 'assistant', id: 'a', open: true, blocks: [{ type: 'text', text: 'On the first' }] };
+  const one = look(newSpot('u', 'x', true), [user('u')], 'running');
+  assert.equal(one.tell?.state, 'waiting');
+  assert.equal(look(one.spot, [user('u'), open], 'requires_action').tell, null);
+  const two = look(one.spot, [user('u'), { ...open, open: false }], 'running');
+  assert.equal(two.tell?.state, 'working');
+  assert.equal(look(two.spot, [user('u'), { ...open, open: false }], 'requires_action').tell?.state, 'question');
+  assert.equal(look(newSpot('u', 'x'), [user('u')], 'running').tell, null);      // the agent was free: working, as told
+});

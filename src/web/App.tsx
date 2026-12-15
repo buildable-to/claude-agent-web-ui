@@ -402,13 +402,16 @@ export default function App() {
         if (shownChat.current.nonce !== chat.nonce) return tell('failed', 'another conversation was opened meanwhile.');
         stoppedByUser.current = false;
         tellParent({ type: 'user_message', text: ask.text });
+        const waits = ['running', 'requires_action', 'starting'].includes(statusNow.current);
         const text = `${ask.line}\n${withAttachments(ask.text, files)}`;
-        spots.current.set(ask.id, newSpot(sendNow.current(text, files, ask.picture ? [ask.picture] : []), text));
+        spots.current.set(ask.id, newSpot(sendNow.current(text, files, ask.picture ? [ask.picture] : []), text, waits));
       } catch (err) {
         tell('failed', err instanceof Error ? err.message : String(err));
       }
     })();
   };
+  const statusNow = useRef<string>(shownStatus);
+  statusNow.current = shownStatus;
   const sendNow = useRef(session.send);
   sendNow.current = session.send;
   useEffect(() => (embed ? hearParent((m) => takeSpot.current(m)) : undefined), []);
