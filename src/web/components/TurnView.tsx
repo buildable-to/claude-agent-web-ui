@@ -4,6 +4,7 @@ import { splitMentions } from '@/lib/mentions';
 import { useMentions } from '@/lib/mentionsLive';
 import { isPicturePath, splitAttachments } from '@/lib/attachments';
 import { splitViewing } from '@/lib/studio';
+import { chosenNames } from '@/lib/spot';
 import { showLine, useViewing } from '@/lib/viewingLive';
 import { HIDDEN_TOOLS, NO_RESPONSE, type Block, type ToolBlock, type ToolImage, type Turn } from '@/lib/transcript';
 import Markdown from './Markdown';
@@ -39,8 +40,11 @@ function groupBlocks(blocks: Block[]): Piece[] {
   return pieces;
 }
 
+/** More chosen names than this are counted. */
+const CHIPS = 12;
+
 /** The pictures the engineer sent, small in their bubble; click for large. */
-function SentPictures({ images, below }: { images: ToolImage[]; below: boolean }) {
+function SentPictures({ images, below, big = false }: { images: ToolImage[]; below: boolean; big?: boolean }) {
   const [shown, setShown] = useState<number | null>(null);
   return (
     <div className={`flex flex-wrap gap-1.5 ${below ? 'mt-2' : ''}`}>
@@ -50,7 +54,7 @@ function SentPictures({ images, below }: { images: ToolImage[]; below: boolean }
           type="button"
           onClick={() => setShown(i)}
           title="See the picture"
-          className="block h-24 max-w-48 overflow-hidden rounded-[10px] border border-white/15 bg-black/20"
+          className={`block overflow-hidden rounded-[10px] border border-white/15 bg-black/20 ${big ? 'h-44 max-w-full' : 'h-24 max-w-48'}`}
         >
           {im.data ? (
             <img src={`data:${im.mediaType};base64,${im.data}`} alt="" className="h-full w-auto object-cover" />
@@ -94,12 +98,14 @@ export const TurnView = memo(function TurnView({ turn, onRetry }: TurnProps) {
     const { viewing, text: said } = splitViewing(turn.text);
     const { text, files } = splitAttachments(said);
     const others = files.filter((f) => !isPicturePath(f));
+    // asked on the spot: the bubble shows what was chosen, its picture and its names, over the words
+    const chosen = chosenNames(viewing);
     const pointed = pointedElements(splitMentions(text), (token) =>
       mentions.library.find((e) => e.id === token) ?? mentions.marks.find((x) => x.element.id === token)?.element,
     );
     return (
       <div className="rise flex flex-col items-end pl-10">
-        {viewing && (
+        {viewing && !chosen.length && (
           <button
             type="button"
             className="mb-1 flex max-w-[min(34rem,78%)] max-sm:max-w-[88%] items-center gap-1 text-[11px] text-ink-3 hover:text-ink"
@@ -111,6 +117,23 @@ export const TurnView = memo(function TurnView({ turn, onRetry }: TurnProps) {
           </button>
         )}
         <div className="max-w-[min(34rem,78%)] max-sm:max-w-[88%] rounded-[18px] rounded-br-[5px] border border-line-2 bg-bubble px-3.5 py-2 text-[13.5px] leading-[1.5] whitespace-pre-wrap break-words text-white shadow-[0_1px_2px_rgba(0,0,0,.25)]">
+          {chosen.length > 0 && (
+            <div className="mb-2">
+              {turn.images.length > 0 && <SentPictures images={turn.images} below={false} big />}
+              <div className="mt-2 flex flex-wrap gap-1" title="What was chosen in the 3D">
+                {chosen.slice(0, CHIPS).map((name, i) => (
+                  <span key={i} className="rounded-[5px] border border-white/15 bg-black/20 px-1.5 py-0.5 text-[11.5px]">
+                    {name}
+                  </span>
+                ))}
+                {chosen.length > CHIPS && (
+                  <span className="px-1 py-0.5 text-[11.5px] text-white/70" title={chosen.slice(CHIPS).join(', ')}>
+                    +{chosen.length - CHIPS}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
           {splitMentions(text).map((part, i) =>
             typeof part === 'string' ? part : <Mention key={i} token={part.mention} light />,
           )}
@@ -122,7 +145,7 @@ export const TurnView = memo(function TurnView({ turn, onRetry }: TurnProps) {
               ))}
             </div>
           )}
-          {turn.images.length > 0 && <SentPictures images={turn.images} below={!!text} />}
+          {turn.images.length > 0 && !chosen.length && <SentPictures images={turn.images} below={!!text} />}
           {others.length > 0 && (
             <div className={`flex flex-wrap gap-1.5 ${text || turn.images.length ? 'mt-2' : ''}`}>
               {others.map((f) => (

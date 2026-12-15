@@ -123,6 +123,7 @@ export function useSession(requested: string | null, nonce: number, onTurnEnd?: 
       const uuid = crypto.randomUUID();
       dispatch({ type: 'local_user', id: uuid, text, images: pictures });
       post(uuid, text, files);
+      return uuid;
     },
     [post],
   );
