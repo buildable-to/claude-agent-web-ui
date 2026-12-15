@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chosenNames, readSpotAsk, spotState } from './spot';
+import { chosenNames, follow, newSpot, readSpotAsk, spotState, type Spot } from './spot';
 import type { Turn } from './transcript';
 
 const LINE = 'Looking at the building Hall · chosen in the 3D: CL1, FB1 S-W · where (mm): p1 x 0 to 5, in the Studio [building b1 · pieces p1 p2]';
@@ -39,4 +39,53 @@ test('two asked at once are answered together, when the agent rests', () => {
 
 test('another conversation lets it go', () => {
   assert.equal(spotState([user('v')], 'u', 'idle').state, 'gone');
+});
+
+test('a stopped engine ends it, and a compaction note is not an answer', () => {
+  const note = (text: string, level: 'info' | 'error'): Turn => ({ kind: 'note', id: text, level, text });
+  assert.deepEqual(spotState([user('u'), said('a', 'I look'), note('It failed.', 'error')], 'u', 'closed'), { state: 'done', text: 'It failed.', together: false });
+  assert.equal(spotState([user('u'), said('a', 'Yes.'), note('Earlier context was compacted', 'info')], 'u', 'idle').text, 'Yes.');
+});
+
+/** The looks one after the other, and what the page was told. */
+const told = (looks: Array<[Turn[], string]>) => {
+  let spot: Spot = newSpot('u', 'x');
+  const out: string[] = [];
+  for (const [turns, status] of looks) {
+    const now = follow(spot, turns, status);
+    spot = now.spot;
+    if (now.tell) out.push(now.tell.state + (now.tell.text ? `: ${now.tell.text}` : ''));
+    if (!now.keep) return [...out, 'let go'];
+  }
+  return out;
+};
+
+test('asked while an older reply ends: the card gets the real answer after it', () => {
+  const old = [user('u'), said('a', 'Old reply.')];
+  const both = [...old, said('b', 'The answer.')];
+  assert.deepEqual(told([[old, 'running'], [old, 'idle'], [old, 'running'], [both, 'idle'], [[...both, user('v')], 'running']]),
+    ['done: Old reply.', 'working', 'done: The answer.', 'let go']);
+});
+
+test('an ask not in the transcript yet is waited for, and one in another conversation is let go', () => {
+  assert.deepEqual(told([[[], 'idle'], [[user('u')], 'running'], [[user('z')], 'idle']]), ['gone', 'let go']);
+  assert.deepEqual(told([[[user('u'), said('a', 'Yes.')], 'idle'], [[user('z')], 'idle']]), ['done: Yes.', 'let go']);
+});
+
+test('the same words twice in a row are one bubble', () => {
+  assert.deepEqual(told([[[user('first'), said('a', 'Yes.')], 'idle']]), ['done: Yes.']);
+});
+
+test('two that waited and were answered one after the other get each its own answer', () => {
+  const steps: Turn = { kind: 'assistant', id: 's', open: false, blocks: [] };
+  const turns = [user('u'), steps, user('v'), said('a', '5300 mm.'), said('b', 'C30/37.')];
+  assert.deepEqual(spotState(turns, 'u', 'idle'), { state: 'done', text: '5300 mm.', together: false });
+  assert.deepEqual(spotState(turns, 'v', 'idle'), { state: 'done', text: 'C30/37.', together: false });
+});
+
+test('the page hears it when an answer turns out to be its own alone', () => {
+  const first = [user('u'), user('v'), said('a', 'One.')];
+  const one = follow(newSpot('u', 'x'), first, 'idle');
+  assert.equal(one.tell?.together, true);
+  assert.equal(follow(one.spot, [...first, said('b', 'Two.')], 'idle').tell?.together, false);
 });

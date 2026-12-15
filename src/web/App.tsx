@@ -24,7 +24,7 @@ import { useEngineInfo } from './state/useEngineInfo';
 import { useSession } from './state/useSession';
 import { useSessions } from './state/useSessions';
 import { withAttachments } from './lib/attachments';
-import { pictureBlob, readSpotAsk, spotState } from './lib/spot';
+import { follow, newSpot, pictureBlob, readSpotAsk, type Spot } from './lib/spot';
 import { setSender, chooseElement, setDraftEditor, tellDraft } from './lib/sendBus';
 
 ws.connect();
@@ -384,36 +384,52 @@ export default function App() {
 
   // Asked on the spot (lib/spot.ts): a place marked in the studio's 3D and words typed there, sent as a message. The
   // page is told when it is taken, and how it goes until it is answered.
-  const spots = useRef(new Map<string, { sent: string; told: string }>());
+  const spots = useRef(new Map<string, Spot>());
+  const shownChat = useRef(selected);
+  shownChat.current = selected;
   const takeSpot = useRef<(m: Record<string, unknown>) => void>(() => {});
   takeSpot.current = (m) => {
     const ask = readSpotAsk(m);
     if (!ask) return;
     const tell = (state: string, text = '') => tellParent({ type: 'ask_state', id: ask.id, state, text });
-    if (config?.viewOnly) return tell('failed', 'This chat is view only.');
-    if (state.status === 'connecting' || connection !== 'open') return tell('failed', 'The chat is not connected yet.');
+    if (config?.viewOnly) return tell('failed', 'this chat is view only.');
+    if (state.status === 'connecting' || connection !== 'open' || !sessionsLoaded) return tell('failed', 'the chat is still opening. Try again in a moment.');
+    tell('working');                   // taken: the page stops waiting, however long the picture takes
+    const chat = selected;
     void (async () => {
       try {
         const files = ask.picture ? [await api.attach(pictureBlob(ask.picture), 'chosen-in-the-3d.jpg')] : [];
+        if (shownChat.current.nonce !== chat.nonce) return tell('failed', 'another conversation was opened meanwhile.');
         stoppedByUser.current = false;
         tellParent({ type: 'user_message', text: ask.text });
-        const sent = session.send(`${ask.line}\n${withAttachments(ask.text, files)}`, files, ask.picture ? [ask.picture] : []);
-        spots.current.set(ask.id, { sent, told: 'working' });
-        tell('working');
+        const text = `${ask.line}\n${withAttachments(ask.text, files)}`;
+        spots.current.set(ask.id, newSpot(sendNow.current(text, files, ask.picture ? [ask.picture] : []), text));
       } catch (err) {
         tell('failed', err instanceof Error ? err.message : String(err));
       }
     })();
   };
+  const sendNow = useRef(session.send);
+  sendNow.current = session.send;
   useEffect(() => (embed ? hearParent((m) => takeSpot.current(m)) : undefined), []);
   useEffect(() => {
-    for (const [id, spot] of spots.current) {
-      const now = spotState(state.transcript.turns, spot.sent, shownStatus);
-      if (now.state === spot.told) continue;
-      spot.told = now.state;
-      if (now.state === 'done' || now.state === 'gone') spots.current.delete(id);
-      tellParent({ type: 'ask_state', id, ...now });
+    if (!spots.current.size) return undefined;
+    const look = () => {
+      for (const [id, was] of spots.current) {
+        const { spot, tell, keep } = follow(was, state.transcript.turns, shownStatus);
+        if (keep) spots.current.set(id, spot);
+        else spots.current.delete(id);
+        if (tell) tellParent({ type: 'ask_state', id, ...tell });
+      }
+    };
+    // the rest is said a moment before the turn's last words or its error, and before a waiting message's own run
+    const rests = shownStatus === 'idle' || shownStatus === 'closed';
+    if (!rests) {
+      look();
+      return undefined;
     }
+    const t = setTimeout(look, 600);
+    return () => clearTimeout(t);
   }, [state.transcript.turns, shownStatus]);
 
   return (

@@ -30,25 +30,64 @@ export function chosenNames(line: string | null): string[] {
 
 export type SpotState = { state: 'working' | 'question' | 'done' | 'gone'; text: string; together?: boolean };
 
+/** A sent ask, followed. `seen`: its message has been in the transcript. `told`: what the page was last told. `after`:
+ *  how many messages the engineer had sent when it was told the answer. */
+export type Spot = { sent: string; text: string; seen: boolean; told: SpotState; after: number };
+export const newSpot = (sent: string, text: string): Spot => ({ sent, text, seen: false, told: { state: 'working', text: '' }, after: 0 });
+
+// a note that is the end of the story: an error, out of credits, work that was stopped; not "context was compacted"
+const ends = (t: Turn) => t.kind === 'note' && (t.level === 'error' || !!t.credits || !!t.stoppedWork);
+
+/** The last words of a reply, or null where it says none. */
+function lastWords(t: Turn): string | null {
+  if (t.kind !== 'assistant') return null;
+  const said = t.blocks.filter((b) => b.type === 'text' && b.text.trim());
+  const last = said[said.length - 1];
+  return last && last.type === 'text' ? last.text.trim() : null;
+}
+
 /** How the message `sent` goes: its answer is the last words said after it, once the agent rests. Messages sent while
- *  the agent works are answered in one go: `together` says the words may answer another one too. `gone`: another
- *  conversation is on screen. */
+ *  the agent works are answered in one go: `together` says the words may answer another one too. `gone`: it is not in
+ *  this conversation. */
 export function spotState(turns: readonly Turn[], sent: string, status: string): SpotState {
   const at = turns.findIndex((t) => t.kind === 'user' && t.id === sent);
   if (at < 0) return { state: 'gone', text: '' };
   const rest = turns.slice(at + 1);
   if (status === 'requires_action') return { state: 'question', text: '' };
   const together = rest.some((t) => t.kind === 'user');
-  if (status !== 'idle' || rest.every((t) => t.kind === 'user')) return { state: 'working', text: '' };
+  const rests = status === 'idle' || status === 'closed';
+  if (!rests || rest.every((t) => t.kind === 'user')) return { state: 'working', text: '' };
+  // Messages that waited are often answered one after the other, each in a reply of its own, all after the last of
+  // them: as many replies as messages, and this one's is the first. Fewer replies: they were answered in one.
+  const asked = rest.filter((t) => t.kind === 'user').length;
+  const replies = rest.slice(rest.map((t) => t.kind).lastIndexOf('user') + 1).flatMap((t) => lastWords(t) ?? []);
+  if (asked && replies.length === asked + 1 && !rest.some(ends)) return { state: 'done', text: replies[0]!, together: false };
   for (let i = rest.length - 1; i >= 0; i--) {
     const t = rest[i]!;
-    if (t.kind === 'note') return { state: 'done', text: t.text, together };
-    if (t.kind !== 'assistant') continue;
-    const said = t.blocks.filter((b) => b.type === 'text' && b.text.trim());
-    const last = said[said.length - 1];
-    if (last && last.type === 'text') return { state: 'done', text: last.text.trim(), together };
+    if (t.kind === 'note' && ends(t)) return { state: 'done', text: t.text, together };
+    const words = lastWords(t);
+    if (words) return { state: 'done', text: words, together };
   }
   return { state: 'done', text: '', together };
+}
+
+/** One look at a followed ask: what to tell the page (null: nothing new), and whether it is followed on. An answered
+ *  one is followed until the engineer sends the next message: a message sent while the agent was finishing something
+ *  else is answered by the run after this one, and an error may come a moment after the rest. */
+export function follow(spot: Spot, turns: readonly Turn[], status: string): { spot: Spot; tell: SpotState | null; keep: boolean } {
+  const now = spotState(turns, spot.sent, status);
+  if (now.state === 'gone' && !spot.seen) {
+    // the same words twice in a row are one bubble: this ask is that one
+    const same = [...turns].reverse().find((t) => t.kind === 'user');
+    if (!same || same.kind !== 'user' || same.text !== spot.text) return { spot, tell: null, keep: true };
+    return follow({ ...spot, sent: same.id }, turns, status);
+  }
+  const users = turns.filter((t) => t.kind === 'user').length;
+  const answered = spot.after > 0;
+  if (answered && (now.state === 'gone' || users > spot.after)) return { spot, tell: null, keep: false };
+  const next: Spot = { ...spot, seen: true, after: now.state === 'done' ? users : spot.after };
+  if (now.state === spot.told.state && now.text === spot.told.text && !now.together === !spot.told.together) return { spot: next, tell: null, keep: true };
+  return { spot: { ...next, told: now }, tell: now, keep: now.state !== 'gone' };
 }
 
 /** The picture's bytes, as the upload takes them. */

@@ -40,6 +40,9 @@ function groupBlocks(blocks: Block[]): Piece[] {
   return pieces;
 }
 
+/** More chosen names than this are counted. */
+const CHIPS = 12;
+
 /** The pictures the engineer sent, small in their bubble; click for large. */
 function SentPictures({ images, below, big = false }: { images: ToolImage[]; below: boolean; big?: boolean }) {
   const [shown, setShown] = useState<number | null>(null);
@@ -118,11 +121,16 @@ export const TurnView = memo(function TurnView({ turn, onRetry }: TurnProps) {
             <div className="mb-2">
               {turn.images.length > 0 && <SentPictures images={turn.images} below={false} big />}
               <div className="mt-2 flex flex-wrap gap-1" title="What was chosen in the 3D">
-                {chosen.map((name, i) => (
+                {chosen.slice(0, CHIPS).map((name, i) => (
                   <span key={i} className="rounded-[5px] border border-white/15 bg-black/20 px-1.5 py-0.5 text-[11.5px]">
                     {name}
                   </span>
                 ))}
+                {chosen.length > CHIPS && (
+                  <span className="px-1 py-0.5 text-[11.5px] text-white/70" title={chosen.slice(CHIPS).join(', ')}>
+                    +{chosen.length - CHIPS}
+                  </span>
+                )}
               </div>
             </div>
           )}
