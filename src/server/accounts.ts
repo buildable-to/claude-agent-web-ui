@@ -22,6 +22,9 @@ export type Account = {
   /** An admin reading this account's chats from the app (`view: true` in
    *  the signed claim): it may read and watch, never send, answer or change. */
   viewOnly?: true;
+  /** The one library subject (a building) a view token reads: its chats and
+   *  no other chat of the library. Only ever from a signed view claim. */
+  subject?: string;
   dir: string;
 };
 
@@ -43,12 +46,15 @@ function fromB64url(s: string): Buffer {
   return Buffer.from(s, 'base64url');
 }
 
-export type TokenClaims = { sub: string; email?: string; sid?: string; scope?: string; exp?: number; role?: string; view?: boolean; aud?: string };
+export type TokenClaims = { sub: string; email?: string; sid?: string; scope?: string; subject?: string; exp?: number; role?: string; view?: boolean; aud?: string };
 
 /** Every token the app mints for this service says so (`aud`). The app's other
  *  tokens (the desktop app's 30-day JWT) are signed with the same key while the
  *  keys are shared, and must not open a desk (security review 2026-11-08). */
 export const AUDIENCE = 'buildable-agent';
+
+/** The library subjects a view token may name: a building (`studio-<id>`). */
+export const VIEW_SUBJECT_RE = /^studio-[0-9a-f]{6,}$/;
 
 /** Verify an HS256 JWT and return its claims. Throws on any defect. */
 export function verifyToken(token: string, secret: string): TokenClaims {
@@ -130,8 +136,18 @@ export class Accounts {
     // the app's mistake, and guessing which it meant is not ours to do.
     if (library && claims.sid) throw new AuthError('a library token must not name a project');
     const view = claims.view === true;
-    // a view token reads one project's chats, never a whole library
-    if (view && !claims.sid) throw new AuthError('a view token must name a project');
+    // A view token reads ONE thing's chats, never a whole library: a project
+    // (`sid`), or one library subject (`subject` beside `scope: 'library'`).
+    // The subject counts on a view token alone; anywhere else it is ignored.
+    let subject: string | undefined;
+    if (view && claims.subject !== undefined) {
+      if (!library) throw new AuthError('a view token that names a subject must be a library token');
+      if (typeof claims.subject !== 'string' || !VIEW_SUBJECT_RE.test(claims.subject)) {
+        throw new AuthError('a view token names a subject it may not read');
+      }
+      subject = claims.subject;
+    }
+    if (view && !claims.sid && !subject) throw new AuthError('a view token must name a project or a subject');
     const dir = resolve(this.config.root, claims.sub);
     this.ensureDir(dir);
     // the email on a view token is the reader's, not the account's
@@ -142,6 +158,7 @@ export class Accounts {
       ...(claims.sid ? { project: claims.sid } : {}),
       ...(library ? { scope: 'library' as const } : {}),
       ...(view ? { viewOnly: true as const } : {}),
+      ...(subject ? { subject } : {}),
       dir,
     };
   }

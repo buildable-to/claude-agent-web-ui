@@ -103,6 +103,32 @@ test('a view token reads one project of the account and never rewrites whose des
   assert.equal(accounts.resolve(signToken({ sub: 'u1', sid: 'p1', exp: now() + 60 }, SECRET), undefined).viewOnly, undefined);
 });
 
+test("a view token may name one library subject (a building) in place of a project, and nothing looser", () => {
+  const root = mkdtempSync(join(tmpdir(), 'agents-'));
+  const accounts = new Accounts({ root, authSecret: SECRET, claudeConfigPath: join(root, 'claude.json') });
+  const mint = (claims: object) => signToken({ sub: 'u1', exp: now() + 60, ...claims } as Parameters<typeof signToken>[0], SECRET);
+  const v = accounts.resolve(mint({ scope: 'library', view: true, subject: 'studio-be0c339f' }), undefined);
+  assert.equal(v.viewOnly, true);
+  assert.equal(v.scope, 'library');
+  assert.equal(v.subject, 'studio-be0c339f');
+  assert.equal(v.project, undefined);
+  // neither a project nor a subject: the whole library, refused as before
+  assert.throws(() => accounts.resolve(mint({ scope: 'library', view: true }), undefined), AuthError);
+  assert.throws(() => accounts.resolve(mint({ view: true }), undefined), AuthError);
+  // a subject that is not a building's, or not a string, is refused: never read as "no subject"
+  for (const subject of ['e119082a', 'draft:76b82760', 'studio-', 'studio-be0c', 'studio-BE0C339F', 'studio-be0c339f/..', ' studio-be0c339f', '', '*', 7, null, ['studio-be0c339f'], true]) {
+    assert.throws(() => accounts.resolve(mint({ scope: 'library', view: true, subject }), undefined), AuthError, JSON.stringify(subject));
+  }
+  // a subject without the library scope, or beside a project, is refused
+  assert.throws(() => accounts.resolve(mint({ view: true, subject: 'studio-be0c339f' }), undefined), AuthError);
+  assert.throws(() => accounts.resolve(mint({ view: true, sid: 'p1', subject: 'studio-be0c339f' }), undefined), AuthError);
+  assert.throws(() => accounts.resolve(mint({ scope: 'library', view: true, sid: 'p1', subject: 'studio-be0c339f' }), undefined), AuthError);
+  // the owner's own library token is not bound by a subject claim, and is not view only
+  const own = accounts.resolve(mint({ scope: 'library', subject: 'studio-be0c339f' }), undefined);
+  assert.equal(own.subject, undefined);
+  assert.equal(own.viewOnly, undefined);
+});
+
 // security review 2026-11-08: a token minted for anything but this service never opens a desk
 test('a token without the agent audience is refused', () => {
   const secret = 's'.repeat(32);

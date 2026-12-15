@@ -30,7 +30,8 @@ export type Resolver = (
 
 /** Where a connection stands, from its token alone. */
 export function scopeOf(account: Account | undefined): Scope {
-  if (account?.scope === 'library') return { library: true };
+  // a view bound to one subject stands in the library, on that subject alone
+  if (account?.scope === 'library') return { library: true, ...(account.subject ? { subject: account.subject } : {}) };
   return account?.project ? { project: account.project } : {};
 }
 

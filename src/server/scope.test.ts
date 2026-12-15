@@ -14,7 +14,7 @@ import type { ServerMessage } from '../shared/protocol.js';
 import { Accounts, AuthError, signToken, type Account } from './accounts.js';
 import { LIBRARY_DENIED_TOOLS, LIBRARY_PROMPT, elementRules, promptAppend } from './live-session.js';
 import { LIBRARY_TAG, SessionManager } from './session-manager.js';
-import { attachWebSocket } from './ws.js';
+import { attachWebSocket, scopeOf } from './ws.js';
 
 const SECRET = 'test-secret';
 const now = () => Math.floor(Date.now() / 1000);
@@ -206,6 +206,86 @@ test("an element's page lists that element's library chats alone, and a chat mov
   assert.notEqual(manager.setSubject('p', 'e119082a'), null);
   assert.notEqual(manager.setSubject('a', '../etc'), null);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, '.agent-subjects.json'), 'utf8')), { a: '37d802ad', b: 'e119082a' });
+});
+
+/** A folder with two buildings' chats, an element's chat, a library chat of
+ *  no subject and a project's chat; and a socket opened as `account`. */
+async function viewOf(t: TestContext, account: Account | ((dir: string) => Account)) {
+  const made = managerWith(t, { mine: LIBRARY_TAG, mine2: LIBRARY_TAG, other: LIBRARY_TAG, element: LIBRARY_TAG, bare: LIBRARY_TAG, proj: 'p1' });
+  const { manager, dir } = made;
+  assert.equal(manager.setSubject('mine', 'studio-be0c339f'), null);
+  assert.equal(manager.setSubject('mine2', 'studio-be0c339f'), null);
+  assert.equal(manager.setSubject('other', 'studio-aaaaaa11'), null);
+  assert.equal(manager.setSubject('element', 'e119082a'), null);
+  const who = typeof account === 'function' ? account(dir) : account;
+  const server = createServer();
+  const wss = attachWebSocket(server, () => ({ manager, dir, account: who }));
+  const sockets: WebSocket[] = [];
+  t.after(() => { for (const ws of sockets) ws.terminate(); wss.close(); server.close(); });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  assert.ok(addr && typeof addr !== 'string');
+  const ws = new WebSocket(`ws://127.0.0.1:${addr.port}/ws?token=x`);
+  sockets.push(ws);
+  await new Promise<void>((resolve) => ws.once('open', resolve));
+  const ask = (msg: object) => {
+    const reply = new Promise<ServerMessage>((resolve) => ws.once('message', (raw) => resolve(JSON.parse(String(raw)))));
+    ws.send(JSON.stringify(msg));
+    return reply;
+  };
+  return { ...made, who, ask };
+}
+
+const reader = (dir: string): Account => ({ id: 'u1', scope: 'library', viewOnly: true, subject: 'studio-be0c339f', dir });
+
+test("a view of one building lists and reads that building's chats and no other chat of the library", async (t) => {
+  const { manager, who } = await viewOf(t, reader);
+  const where = scopeOf(who);
+  assert.deepEqual(where, { library: true, subject: 'studio-be0c339f' });
+  // the list is narrowed by the signed subject (index.ts passes it, never the page's own)
+  assert.deepEqual((await manager.list(undefined, 'library', where.subject)).map((r) => r.sessionId).sort(), ['mine', 'mine2']);
+  assert.equal(manager.refusal('mine', where), null);
+  assert.equal(manager.refusal('mine2', where), null);
+  // another building's, an element's, one of no subject, a project's: each
+  // is refused in the very words of a conversation that does not exist
+  const missing = manager.refusal('no-such-conversation', where);
+  assert.ok(missing);
+  for (const id of ['other', 'element', 'bare', 'proj', '__proto__', 'constructor']) assert.equal(manager.refusal(id, where), missing, id);
+  // the owner's own library page is not narrowed
+  for (const id of ['mine', 'other', 'element', 'bare']) assert.equal(manager.refusal(id, { library: true }), null, id);
+});
+
+test("over the socket: a view of one building attaches only that building's chats, and never writes", async (t) => {
+  const { cli, manager, ask } = await viewOf(t, reader);
+  const running = await manager.open('other', { scope: 'library' });   // another building's chat, live
+  const ours = await manager.open('mine', { scope: 'library' });
+  const launched = cli.launches.length;
+
+  const gone = await ask({ type: 'attach', sessionId: 'no-such-conversation' });
+  assert.equal(gone.type, 'error');
+  for (const id of ['other', 'element', 'bare', 'proj']) {
+    const refused = await ask({ type: 'attach', sessionId: id });
+    assert.deepEqual({ ...refused, sessionId: undefined }, { ...gone, sessionId: undefined }, id);
+  }
+  assert.equal((await ask({ type: 'attach', sessionId: 'mine' })).type, 'attached');
+  assert.equal((await ask({ type: 'attach', sessionId: 'mine2' })).type, 'not_live');
+
+  // no write of any kind, on its own building's chat or another's
+  const writes = [
+    { type: 'start', sessionId: null, text: 'hello' },
+    { type: 'start', sessionId: 'mine', text: '' },
+    { type: 'send', sessionId: ours.sessionId, text: 'hello' },
+    { type: 'send', sessionId: running.sessionId, text: 'hello' },
+    { type: 'permission', sessionId: ours.sessionId, requestId: 'r', behavior: 'allow' },
+    { type: 'interrupt', sessionId: ours.sessionId },
+    { type: 'set_permission_mode', sessionId: ours.sessionId, mode: 'acceptEdits' },
+    { type: 'set_model', sessionId: ours.sessionId, model: 'm' },
+  ];
+  for (const msg of writes) {
+    const reply = await ask(msg);
+    assert.ok(reply.type === 'error' && /view only/.test(reply.message), msg.type);
+  }
+  assert.equal(cli.launches.length, launched, 'a view starts no engine');
 });
 
 test('an Element Studio chat takes the short rule sheet only when its account is named', async () => {

@@ -225,6 +225,11 @@ app.get(`${base}/api/engine`, async (_req, res, next) => {
 
 app.get(`${base}/api/tree`, async (_req, res, next) => {
   try {
+    // a view of one building's chats reads those chats, not the desk's files
+    if (ctxOf(res).account?.subject) {
+      res.status(403).json({ error: 'This chat is view only' });
+      return;
+    }
     res.json(await buildTree(ctxOf(res).dir));
   } catch (err) {
     next(err);
@@ -238,7 +243,8 @@ app.get(`${base}/api/sessions`, async (req, res, next) => {
   try {
     const { manager, account } = ctxOf(res);
     if (account?.scope === 'library') {
-      const subject = firstString(req.query.subject);
+      // a view token's subject is signed and wins: the page cannot ask for another's
+      const subject = account.subject ?? firstString(req.query.subject);
       res.json(await manager.list(undefined, 'library', subject || undefined));
       return;
     }
