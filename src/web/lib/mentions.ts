@@ -10,6 +10,9 @@ export type MentionMark = {
   element: { id: string; name: string; kind: string };
   count: number;
   ids: string[];
+  /** What a click on the pill does in the page, in the page's words ("show
+   *  them alone in the 3D"). Absent: the pieces are lit up. */
+  does?: string;
 };
 export type MentionElement = { id: string; name: string; kind: string };
 export type Mentions = { project: string | null; marks: MentionMark[]; library: MentionElement[] };
@@ -173,7 +176,9 @@ export function mentionLabel(token: string, m: Mentions): { label: string; title
   if (mark) {
     return {
       label: mark.mark,
-      title: `${mark.element.name || mark.element.kind} · ${mark.count} piece${mark.count === 1 ? '' : 's'} — click to light them up`,
+      title: `${mark.element.name || mark.element.kind} · ${mark.count} piece${mark.count === 1 ? '' : 's'} — click to ${
+        typeof mark.does === 'string' && mark.does ? mark.does : 'light them up'
+      }`,
       mark: mark.mark,
     };
   }
