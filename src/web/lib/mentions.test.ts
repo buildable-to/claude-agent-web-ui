@@ -71,6 +71,9 @@ test('the engineer bubble splits words from mentions; a pill wears the name', ()
     title: 'Corbel column 600×600 · 8 pieces — click to light them up',
     mark: 'C1',
   });
+  // a page may say what the click does there, in its own words
+  const kinds = { ...M, marks: [{ mark: 'Columns', element: { id: '', name: 'Columns of this building', kind: 'column' }, count: 27, ids: [], does: 'show them alone in the 3D' }] };
+  assert.equal(mentionLabel('columns', kinds).title, 'Columns of this building · 27 pieces — click to show them alone in the 3D');
   assert.equal(mentionLabel('fc7b86b4', M).label, 'Purlin 250×350');
   assert.equal(mentionLabel('Z9', M).mark, null);
 });
