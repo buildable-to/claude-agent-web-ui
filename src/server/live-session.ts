@@ -335,6 +335,9 @@ export class LiveSession {
           ...(this.scope === 'library' ? { disallowedTools: [...LIBRARY_DENIED_TOOLS, ...(rules ? ['Skill'] : [])] } : {}),
           // the rule sheet stands in place of the standing note, not beside it
           ...(rules ? { settings: { claudeMdExcludes: [join(claudeConfigDir(), 'CLAUDE.md')] } } : {}),
+          // a short summary of each think is kept in the chat's file, for the admin's Steps view (the panel
+          // draws no thinking): without it the file keeps the thinking sealed, and a slow step can only be timed
+          thinking: { type: 'adaptive', display: 'summarized' },
           permissionMode: opts.permissionMode ?? 'default',
           allowDangerouslySkipPermissions: opts.permissionMode === 'bypassPermissions',
           includePartialMessages: true,
